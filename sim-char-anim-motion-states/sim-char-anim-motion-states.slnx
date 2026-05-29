@@ -1,0 +1,7 @@
+<Solution>
+  <Configurations>
+    <BuildType Name="Release" />
+    <Platform Name="x64" />
+  </Configurations>
+  <Project Path="sim-char-anim-motion-states.vcxproj" Id="c3e12f84-7a5b-4d91-ae23-0f8b6c5e9d47" />
+</Solution>
