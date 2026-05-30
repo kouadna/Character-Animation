@@ -74,6 +74,12 @@ constexpr double kPi = 3.14159265358979323846;
     return applyFrame(closedlib::evaluateCrouch(input.simulationTimeSeconds), output);
 }
 
+[[nodiscard]] bool evaluateAutoCycle(
+    const arkheon::astsim::AnimationModelInput& input,
+    arkheon::astsim::AnimationModelOutput& output) {
+    return applyFrame(closedlib::evaluateAutoCycle(input.simulationTimeSeconds), output);
+}
+
 struct AnimEntry {
     const char* code;
     arkheon::astsim::IAnimationModel::AnimationEvaluationFunction fn;
@@ -122,7 +128,10 @@ void SimCharAnimMotionStatesPlugin::initialize(arkheon::astlib::PluginContext& c
     // "Idle Neutral" is registered first so the animation system publishes all 10 joints
     // in the first simulation frame, allowing the joint editor to calibrate all 10 joints
     // instead of only the 6 that the built-in GLB "Idle Neutral" clip contains.
-    const std::array<AnimEntry, 5> kAnimations{{
+    // AutoCycle FIRST: N8RO uses the first registered evaluator as the default active animation.
+    // This means AutoCycle runs automatically without any Lua setAnimation call needed.
+    const std::array<AnimEntry, 6> kAnimations{{
+        {"AutoCycle",    evaluateAutoCycle},
         {"Idle Neutral", evaluateIdleNeutral},
         {"Jump",         evaluateJump},
         {"Crawl",        evaluateCrawl},
@@ -130,7 +139,7 @@ void SimCharAnimMotionStatesPlugin::initialize(arkheon::astlib::PluginContext& c
         {"Crouch",       evaluateCrouch},
     }};
 
-    animations_.reserve(kAnimations.size());
+    animations_.reserve(6);
     for (const auto& entry : kAnimations) {
         const bool ok = prototypeAnimationModel->registerAnimation(entry.code, entry.fn);
         animations_.push_back({entry.code, ok});

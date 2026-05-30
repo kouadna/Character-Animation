@@ -52,36 +52,29 @@ JointAngleFrame evaluateIdleNeutral(double /*simulationTimeSeconds*/) {
     }};
 }
 
-// Jump: 2-second repeating cycle
-// 0.00-0.15s  neutral → anticipation crouch
-// 0.15-0.45s  crouch → launch extension
-// 0.45-0.65s  launch → airborne tuck
-// 0.65-1.20s  airborne float
-// 1.05-1.65s  airborne → land absorption
-// 1.65-2.00s  land → recovery to neutral
+// Jump: 2-second repeating cycle, no neutral recovery gap.
+// 0.00-0.30s  anticipation crouch (deep squat)
+// 0.30-0.55s  explosive launch extension
+// 0.55-0.75s  airborne tuck
+// 0.75-1.35s  airborne float (held tuck)
+// 1.35-1.65s  land absorption
+// 1.65-2.00s  bounce back into next crouch (blends directly into next cycle)
 JointAngleFrame evaluateJump(double simulationTimeSeconds) {
     constexpr double kCycle = 2.0;
     const double p = wrapCycle(simulationTimeSeconds, kCycle);
 
-    const double crouch = clamp01(smoothStep(0.0,  0.15, p) - smoothStep(0.20, 0.45, p));
-    const double launch = clamp01(smoothStep(0.20, 0.45, p) - smoothStep(0.45, 0.65, p));
-    const double air    = clamp01(smoothStep(0.45, 0.65, p) - smoothStep(1.00, 1.20, p));
-    const double land   = clamp01(smoothStep(1.05, 1.25, p) - smoothStep(1.40, 1.70, p));
+    const double crouch = clamp01(smoothStep(0.00, 0.20, p) - smoothStep(0.30, 0.55, p));
+    const double launch = clamp01(smoothStep(0.30, 0.55, p) - smoothStep(0.55, 0.75, p));
+    const double air    = clamp01(smoothStep(0.55, 0.75, p) - smoothStep(1.20, 1.40, p));
+    const double land   = clamp01(smoothStep(1.35, 1.55, p) - smoothStep(1.65, 1.90, p));
+    // recovery blends directly back into crouch of next cycle (no zero gap)
+    const double recover = clamp01(smoothStep(1.65, 2.00, p));
 
-    // Hip X: flex forward in crouch/air/land, extend at launch
-    const double hipX = crouch * 28.0 + launch * (-8.0) + air * 18.0 + land * 32.0;
-
-    // Knee X: bent in crouch, nearly straight at launch, tuck in air, absorb at land
-    const double kneeX = crouch * 58.0 + launch * (-4.0) + air * 28.0 + land * 65.0;
-
-    // Ankle X: dorsiflexion in crouch/land, strong plantar flexion at launch
-    const double ankleX = crouch * 12.0 + launch * (-32.0) + air * (-12.0) + land * 18.0;
-
-    // Shoulder X: pulled back in crouch, forward-up swing at launch and through air
-    const double shoulderX = crouch * (-15.0) + launch * 65.0 + air * 30.0 + land * 10.0;
-
-    // Elbow X: bent in anticipation/land, near-straight at launch
-    const double elbowX = crouch * 28.0 + launch * 5.0 + air * 22.0 + land * 35.0;
+    const double hipX = crouch * 38.0 + launch * (-10.0) + air * 22.0 + land * 42.0 + recover * 10.0;
+    const double kneeX = crouch * 72.0 + launch * (-6.0) + air * 32.0 + land * 78.0 + recover * 14.0;
+    const double ankleX = crouch * 14.0 + launch * (-38.0) + air * (-14.0) + land * 22.0 + recover * 5.0;
+    const double shoulderX = crouch * (-18.0) + launch * 72.0 + air * 32.0 + land * 12.0 + recover * (-8.0);
+    const double elbowX = crouch * 32.0 + launch * 6.0 + air * 24.0 + land * 40.0 + recover * 12.0;
 
     const double spread = 1.0 - launch;
     return {{
@@ -115,11 +108,12 @@ JointAngleFrame evaluateCrawl(double simulationTimeSeconds) {
     const double leftAnkleX  = -gait * 10.0;
     const double rightAnkleX =  gait * 10.0;
 
-    // Arms swing counter to the opposite leg (balance)
-    const double leftShoulderX  = 35.0 + gait * 12.0;
-    const double rightShoulderX = 35.0 - gait * 12.0;
-    const double leftElbowX  = 55.0 + leftStance  * 15.0;
-    const double rightElbowX = 55.0 + rightStance * 15.0;
+    // Arms swing counter to the opposite leg (crossbody balance):
+    // left leg forward → right arm forward, left arm back.
+    const double leftShoulderX  = 35.0 - gait * 12.0;
+    const double rightShoulderX = 35.0 + gait * 12.0;
+    const double leftElbowX  = 55.0 + rightStance * 15.0;
+    const double rightElbowX = 55.0 + leftStance  * 15.0;
 
     return {{
         {"leftHip",       leftHipX,       0.0,  gait * 5.0},
@@ -201,6 +195,26 @@ JointAngleFrame evaluateCrouch(double simulationTimeSeconds) {
         {"leftElbow",     leftElbowX,     0.0,  -8.0},
         {"rightElbow",    rightElbowX,    0.0,   8.0},
     }};
+}
+
+// AutoCycle: ilk 1s kalibrason (zeros), sonra Crawl->Jump->Crouch->Sprint dongusu.
+// ILKI kayitli evaluator olarak register edilirse N8RO otomatik calistirir.
+JointAngleFrame evaluateAutoCycle(double simulationTimeSeconds) {
+    if (simulationTimeSeconds < 1.0) {
+        return evaluateIdleNeutral(simulationTimeSeconds);
+    }
+    constexpr double kCycle = 32.0;
+    const double t = simulationTimeSeconds - 1.0;
+    const double phase = std::fmod(t, kCycle);
+    if (phase < 12.0) {
+        return evaluateCrawl(phase);
+    } else if (phase < 20.0) {
+        return evaluateJump(phase - 12.0);
+    } else if (phase < 28.0) {
+        return evaluateCrouch(phase - 20.0);
+    } else {
+        return evaluateSprint(phase - 28.0);
+    }
 }
 
 } // namespace arkheon::sample::simcharanimmotionstates::closedlib

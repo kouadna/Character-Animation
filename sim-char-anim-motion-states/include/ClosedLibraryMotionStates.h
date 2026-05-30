@@ -36,5 +36,8 @@ using JointAngleFrame = std::array<JointEulerDegrees, kJointCount>;
 [[nodiscard]] JointAngleFrame evaluateCrawl(double simulationTimeSeconds);
 [[nodiscard]] JointAngleFrame evaluateSprint(double simulationTimeSeconds);
 [[nodiscard]] JointAngleFrame evaluateCrouch(double simulationTimeSeconds);
+// AutoCycle: cycles Crawl->Jump->Crouch->Sprint automatically based on sim time.
+// Lua only needs to call setAnimation("AutoCycle") once. No onTick logic needed.
+[[nodiscard]] JointAngleFrame evaluateAutoCycle(double simulationTimeSeconds);
 
 } // namespace arkheon::sample::simcharanimmotionstates::closedlib
